@@ -1,0 +1,68 @@
+:root {
+  --bg-main: #030913;
+  --bg-secondary: #061525;
+  --bg-panel: rgba(7, 27, 43, 0.76);
+  --bg-panel-solid: #071B2B;
+  --bg-panel-elevated: rgba(9, 34, 56, 0.88);
+
+  --neon-cyan: #00D9FF;
+  --electric-blue: #1677FF;
+  --secondary-blue: #38A9FF;
+  --accent-violet: #8B5CF6;
+  --success-green: #00E59B;
+  --warning-amber: #FFB020;
+  --alert-red: #FF4057;
+
+  --text-primary: #EAF7FF;
+  --text-secondary: #86A7BC;
+
+  --border-thin: rgba(0, 217, 255, 0.24);
+  --border-strong: rgba(0, 217, 255, 0.55);
+  --glow-cyan: 0 0 18px rgba(0, 217, 255, 0.2);
+  --glow-panel: 0 8px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(0, 217, 255, 0.14);
+
+  --font-display: 'Orbitron', 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-metric: 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
+
+  --radius-panel: 12px;
+  --radius-sm: 8px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(3, 9, 19, 0.6);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 217, 255, 0.3);
+  border-radius: 999px;
+}
