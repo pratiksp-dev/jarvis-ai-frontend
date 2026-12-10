@@ -11,6 +11,8 @@ import { fetchBackendHealth } from '../services/systemService.js';
 import { Settings } from './Settings.jsx';
 
 export function Dashboard() {
+  const isOverlay = typeof window !== 'undefined'
+    && new URLSearchParams(window.location.search).get('mode') === 'overlay';
   const [showSettings, setShowSettings] = useState(false);
   const [health, setHealth] = useState({
     online: false,
@@ -21,7 +23,7 @@ export function Dashboard() {
 
   const deviceStatus = useDeviceStatus();
   const deviceLocation = useDeviceLocation();
-  const voice = useVoiceAssistant(deviceLocation.getContextPayload);
+  const voice = useVoiceAssistant(deviceLocation.getContextPayload, { isOverlay });
 
   const refreshHealthAndSync = useCallback(async () => {
     try {
@@ -47,11 +49,12 @@ export function Dashboard() {
   }, []);
 
   return (
-    <div className="voice-shell">
+    <div className={`voice-shell${isOverlay ? ' voice-shell--overlay' : ''}`}>
       <HexBackground />
       <div className="hud-frame-top-line" aria-hidden="true" />
 
       <Header
+        isOverlay={isOverlay}
         showSettings={showSettings}
         onToggleSettings={() => setShowSettings((prev) => !prev)}
       />
@@ -61,6 +64,11 @@ export function Dashboard() {
           backendOnline={health.online}
           voiceState={voice.voiceState}
           statusMessage={voice.statusMessage}
+          screenInspecting={voice.screenInspecting}
+          pendingApproval={voice.pendingApproval}
+          approvalBusy={voice.approvalBusy}
+          onApprove={(id) => voice.decideApproval(id, true)}
+          onDeny={(id) => voice.decideApproval(id, false)}
           onActivateCore={
             voice.voiceState === 'IDLE' || voice.voiceState === 'STANDBY' || voice.voiceState === 'UNAVAILABLE'
               ? voice.activateConversation
@@ -78,7 +86,9 @@ export function Dashboard() {
         />
       </main>
 
-      <FooterBar online={health.online} nodesCount={deviceStatus.nodes.length} />
+      {!isOverlay && (
+        <FooterBar online={health.online} nodesCount={deviceStatus.nodes.length} />
+      )}
 
       {showSettings && (
         <Settings
@@ -86,6 +96,9 @@ export function Dashboard() {
           onChangeVoiceMode={voice.setVoiceMode}
           autoSpeak={voice.autoSpeak}
           onToggleAutoSpeak={voice.setAutoSpeak}
+          standbyTimeoutSec={voice.standbyTimeoutSec}
+          onChangeStandbyTimeout={voice.setStandbyTimeoutSec}
+          settingsSyncError={voice.settingsSyncError}
           deviceStatus={deviceStatus}
           deviceLocation={deviceLocation}
           securityEnabled={health.securityEnabled}

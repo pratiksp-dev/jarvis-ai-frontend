@@ -79,27 +79,40 @@ export function savePreferredAlias(alias) {
   localStorage.setItem(DEVICE_NAME_KEY, alias.trim());
 }
 
+let inFlightSync = null;
+
 /**
  * Registers or updates this device using its real persistent backend UUID,
  * returning only privacy-safe presentation fields to UI components.
  */
 export async function syncCurrentNode(customAlias) {
+  if (!customAlias?.trim() && inFlightSync) {
+    return inFlightSync;
+  }
+
   const identity = getOrCreateInternalIdentity();
   const aliasToPersist = customAlias?.trim() || identity.displayAlias;
   if (customAlias?.trim()) {
     savePreferredAlias(aliasToPersist);
   }
 
-  const record = await apiRequest('/devices/register', {
+  const requestPromise = apiRequest('/devices/register', {
     method: 'POST',
     body: JSON.stringify({
       deviceUid: identity.internalUid,
       deviceName: aliasToPersist,
       deviceType: identity.deviceType,
     }),
-  });
+  }).then((record) => sanitizeDeviceRecord(record, identity.internalUid));
 
-  return sanitizeDeviceRecord(record, identity.internalUid);
+  if (!customAlias?.trim()) {
+    inFlightSync = requestPromise.finally(() => {
+      inFlightSync = null;
+    });
+    return inFlightSync;
+  }
+
+  return requestPromise;
 }
 
 export async function fetchConnectedNodes() {

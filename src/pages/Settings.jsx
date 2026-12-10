@@ -1,5 +1,6 @@
 import React from 'react';
 import { ConnectedNodes } from '../components/widgets/ConnectedNodes.jsx';
+import { MemoryManager } from '../components/widgets/MemoryManager.jsx';
 
 const LOCATION_LABELS = {
   READY: 'System Location Active',
@@ -15,16 +16,19 @@ export function Settings({
   onChangeVoiceMode,
   autoSpeak,
   onToggleAutoSpeak,
+  standbyTimeoutSec,
+  onChangeStandbyTimeout,
+  settingsSyncError,
   deviceStatus,
   deviceLocation,
   securityEnabled,
   onClose,
 }) {
   return (
-    <div className="settings-backdrop" role="dialog" aria-modal="true" aria-label="Jarvis Settings">
+    <div className="settings-backdrop" role="dialog" aria-modal="true" aria-label="Tejas Settings">
       <div className="settings-modal">
         <div className="panel-head">
-          <span className="panel-head-title">J.A.R.V.I.S. System Settings</span>
+          <span className="panel-head-title">T.E.J.A.S. System Settings</span>
           <button type="button" className="hud-link-btn" onClick={onClose}>
             Close
           </button>
@@ -44,11 +48,11 @@ export function Settings({
         </div>
 
         <div className="node-card">
-          <strong style={{ fontSize: '0.86rem' }}>Voice Interaction Protocol</strong>
+          <strong style={{ fontSize: '0.86rem' }}>Voice Interaction Protocol (Synced)</strong>
           <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-            Jarvis listens automatically for the wake word <strong>&ldquo;Jarvis&rdquo;</strong> when active.
+            Listens automatically for the wake word <strong>&ldquo;Ojas&rdquo;</strong> when active.
           </p>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '6px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '8px', marginTop: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
             <button
               type="button"
               className="hud-action-btn"
@@ -78,8 +82,29 @@ export function Settings({
             >
               {autoSpeak ? 'Vocal Output: Enabled' : 'Vocal Output: Muted'}
             </button>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+              Standby:
+              <select
+                className="hud-select-input"
+                aria-label="Standby timeout seconds"
+                value={standbyTimeoutSec || 25}
+                onChange={(e) => onChangeStandbyTimeout?.(Number(e.target.value))}
+              >
+                <option value={10}>10s</option>
+                <option value={15}>15s</option>
+                <option value={25}>25s</option>
+                <option value={45}>45s</option>
+              </select>
+            </label>
           </div>
+          {settingsSyncError && (
+            <div className="state-box error" style={{ marginTop: '8px' }}>
+              {settingsSyncError}
+            </div>
+          )}
         </div>
+
+        <MemoryManager />
 
         <ConnectedNodes
           nodes={deviceStatus.nodes}

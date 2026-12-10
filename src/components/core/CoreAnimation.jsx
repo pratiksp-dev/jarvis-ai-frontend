@@ -28,7 +28,7 @@ export function CoreAnimation({ backendOnline, voiceState, onActivate }) {
             onActivate?.();
           }
         }}
-        aria-label={`J.A.R.V.I.S. Core — ${label}`}
+        aria-label={`T.E.J.A.S. Core — ${label}`}
       >
         <svg className="jarvis-core-svg" viewBox="0 0 400 400" aria-hidden="true">
           <defs>
@@ -139,7 +139,7 @@ export function CoreAnimation({ backendOnline, voiceState, onActivate }) {
         </svg>
 
         <div className="core-center-title">
-          <span className="core-wordmark">J.A.R.V.I.S</span>
+          <span className="core-wordmark">T.E.J.A.S</span>
           <svg className="core-pulse-ecg" viewBox="0 0 120 28" aria-hidden="true">
             <polyline
               fill="none"
