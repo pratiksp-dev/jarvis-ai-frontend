@@ -65,6 +65,11 @@ export function isEndCommand(transcript) {
   return END_COMMAND_REGEX.test(transcript.trim());
 }
 
+function isMobileOrAndroidClient() {
+  if (typeof navigator === 'undefined') return false;
+  return /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent || '');
+}
+
 export function useVoiceAssistant(getLocationContext, options = {}) {
   const { isOverlay = false } = options;
   const SpeechRecognitionCtor = typeof window !== 'undefined'
@@ -106,6 +111,11 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
   const pendingApprovalRef = useRef(null);
   const approvalBusyRef = useRef(false);
   const decideApprovalRef = useRef(null);
+  const recognitionStartedAtRef = useRef(0);
+  const cycleHadResultRef = useRef(false);
+  const consecutiveLoopErrorsRef = useRef(0);
+  const lastErrorCodeRef = useRef('');
+  const audioCaptureConflictRef = useRef(false);
   const conversationIdRef = useRef((() => {
     const saved = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(CONVERSATION_ID_KEY) : null;
     const parsed = saved ? Number(saved) : null;
@@ -257,7 +267,13 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
   }, []);
 
   const startAudioMeter = useCallback(async () => {
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || micStreamRef.current) {
+    if (
+      isMobileOrAndroidClient()
+      || audioCaptureConflictRef.current
+      || typeof navigator === 'undefined'
+      || !navigator.mediaDevices?.getUserMedia
+      || micStreamRef.current
+    ) {
       return;
     }
     try {
@@ -440,6 +456,10 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     } catch (err) {
       if (stateRef.current === 'IDLE') return;
       const errText = err?.message || 'Unable to reach cognitive service.';
+      if (isMobileOrAndroidClient()) {
+        stopVoice(errText);
+        return;
+      }
       setStatusMessage(errText);
       setPhase('STANDBY');
       beginRecognitionCycleRef.current?.();
@@ -453,10 +473,14 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     startAudioMeter,
     stopAudioMeter,
     stopRecognitionOnly,
+    stopVoice,
   ]);
 
   const beginRecognitionCycle = useCallback(() => {
     if (!SpeechRecognitionCtor || (stateRef.current !== 'STANDBY' && stateRef.current !== 'LISTENING')) {
+      return;
+    }
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
       return;
     }
 
@@ -466,6 +490,24 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     recognition.interimResults = true;
     recognition.lang = (typeof navigator !== 'undefined' && navigator.language) ? navigator.language : 'en-IN';
     recognitionRef.current = recognition;
+    recognitionStartedAtRef.current = Date.now();
+    cycleHadResultRef.current = false;
+    lastErrorCodeRef.current = '';
+    let cycleErrored = false;
+
+    const scheduleRestart = (delayMs) => {
+      if (restartTimerRef.current) return;
+      restartTimerRef.current = setTimeout(() => {
+        restartTimerRef.current = null;
+        if (
+          !recognitionRef.current
+          && (stateRef.current === 'STANDBY' || stateRef.current === 'LISTENING')
+          && (typeof document === 'undefined' || document.visibilityState !== 'hidden')
+        ) {
+          beginRecognitionCycleRef.current?.();
+        }
+      }, delayMs);
+    };
 
     recognition.onresult = async (event) => {
       if (recognitionRef.current !== recognition) return;
@@ -473,6 +515,9 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
       const result = event.results?.[event.results.length - 1];
       const transcript = result?.[0]?.transcript?.trim() || '';
       if (!transcript) return;
+
+      cycleHadResultRef.current = true;
+      consecutiveLoopErrorsRef.current = 0;
 
       if (!result.isFinal) {
         if (stateRef.current === 'LISTENING') {
@@ -520,36 +565,72 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     recognition.onerror = (event) => {
       if (recognitionRef.current !== recognition) return;
 
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+      const code = event?.error || 'unknown';
+      lastErrorCodeRef.current = code;
+      cycleErrored = true;
+
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
         stopVoice('Tap microphone to allow voice access.');
         return;
       }
-      if (event.error === 'network') {
+      if (code === 'no-speech') {
+        if (isMobileOrAndroidClient() && stateRef.current === 'LISTENING') {
+          stopVoice('Tap microphone to speak.');
+          return;
+        }
+        if (stateRef.current === 'STANDBY' || stateRef.current === 'LISTENING') {
+          scheduleRestart(500);
+        }
+        return;
+      }
+      if (code === 'audio-capture') {
+        audioCaptureConflictRef.current = true;
+        stopAudioMeter();
+      }
+      consecutiveLoopErrorsRef.current += 1;
+      if (code === 'network') {
         setStatusMessage('Speech recognition network error. Check internet connection.');
       }
-      if (!restartTimerRef.current && (stateRef.current === 'STANDBY' || stateRef.current === 'LISTENING')) {
-        restartTimerRef.current = setTimeout(() => {
-          restartTimerRef.current = null;
-          if (!recognitionRef.current && (stateRef.current === 'STANDBY' || stateRef.current === 'LISTENING')) {
-            beginRecognitionCycleRef.current?.();
-          }
-        }, 450);
+      if ((code === 'audio-capture' && consecutiveLoopErrorsRef.current >= 2) || consecutiveLoopErrorsRef.current >= 3) {
+        stopVoice(
+          code === 'network'
+            ? 'Voice paused due to speech network error. Tap mic to retry.'
+            : 'Tap microphone to start listening.',
+        );
+        return;
+      }
+      if (stateRef.current === 'STANDBY' || stateRef.current === 'LISTENING') {
+        scheduleRestart(Math.min(2000, 650 * consecutiveLoopErrorsRef.current));
       }
     };
 
     recognition.onend = () => {
       if (recognitionRef.current !== recognition) return;
       recognitionRef.current = null;
-      if (stateRef.current === 'STANDBY' || stateRef.current === 'LISTENING') {
-        if (restartTimerRef.current) {
-          clearTimeout(restartTimerRef.current);
+
+      const elapsedMs = Date.now() - recognitionStartedAtRef.current;
+      const hadResult = cycleHadResultRef.current;
+      const errCode = lastErrorCodeRef.current;
+
+      if (!cycleErrored && !hadResult && errCode !== 'no-speech' && elapsedMs < 650) {
+        consecutiveLoopErrorsRef.current += 1;
+        cycleErrored = true;
+        if (consecutiveLoopErrorsRef.current >= 3) {
+          stopVoice('Tap microphone to start listening.');
+          return;
         }
-        restartTimerRef.current = setTimeout(() => {
-          restartTimerRef.current = null;
-          if (!recognitionRef.current && (stateRef.current === 'STANDBY' || stateRef.current === 'LISTENING')) {
-            beginRecognitionCycleRef.current?.();
-          }
-        }, 160);
+      }
+
+      if (isMobileOrAndroidClient() && stateRef.current === 'LISTENING' && !hadResult) {
+        stopVoice('Tap microphone to speak.');
+        return;
+      }
+
+      if (stateRef.current === 'STANDBY' || stateRef.current === 'LISTENING') {
+        const delayMs = cycleErrored
+          ? Math.min(2000, 650 * Math.max(1, consecutiveLoopErrorsRef.current))
+          : (hadResult ? 160 : 450);
+        scheduleRestart(delayMs);
       }
     };
 
@@ -557,10 +638,13 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
       recognition.start();
     } catch {
       recognitionRef.current = null;
+      consecutiveLoopErrorsRef.current += 1;
+      if (consecutiveLoopErrorsRef.current >= 3) {
+        stopVoice('Tap microphone to start listening.');
+        return;
+      }
       if (stateRef.current === 'STANDBY' || stateRef.current === 'LISTENING') {
-        restartTimerRef.current = setTimeout(() => {
-          beginRecognitionCycleRef.current?.();
-        }, 450);
+        scheduleRestart(Math.min(2000, 650 * consecutiveLoopErrorsRef.current));
       }
     }
   }, [
@@ -569,6 +653,7 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     processUserQuery,
     setPhase,
     startAudioMeter,
+    stopAudioMeter,
     stopRecognitionOnly,
     stopVoice,
   ]);
@@ -586,6 +671,8 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
 
     clearTimers();
     stopAudioMeter();
+    consecutiveLoopErrorsRef.current = 0;
+    lastErrorCodeRef.current = '';
     if (typeof window !== 'undefined' && window.speechSynthesis) {
       window.speechSynthesis.cancel();
     }
@@ -604,6 +691,8 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     }
 
     clearTimers();
+    consecutiveLoopErrorsRef.current = 0;
+    lastErrorCodeRef.current = '';
     if (typeof window !== 'undefined' && window.speechSynthesis) {
       window.speechSynthesis.cancel();
     }
@@ -631,7 +720,7 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
         if (!isOverlay && msgType === 'OVERLAY_ACTIVE') {
           stopVoice('Active in mini overlay window.');
         } else if (!isOverlay && msgType === 'OVERLAY_CLOSED') {
-          if (SpeechRecognitionCtor && stateRef.current === 'IDLE') {
+          if (SpeechRecognitionCtor && stateRef.current === 'IDLE' && !isMobileOrAndroidClient()) {
             startStandby();
           }
         }
@@ -663,13 +752,17 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     const bootTimer = setTimeout(() => {
       if (isOverlay) {
         activateConversation();
+      } else if (isMobileOrAndroidClient()) {
+        setPhase('IDLE');
+        setStatusMessage('Tap microphone to start listening.');
       } else {
         startStandby();
       }
     }, 80);
 
     const resumeOnFirstInteraction = () => {
-      if ((stateRef.current === 'STANDBY' || stateRef.current === 'IDLE') && !recognitionRef.current) {
+      if (isMobileOrAndroidClient()) return;
+      if ((stateRef.current === 'STANDBY' || stateRef.current === 'IDLE') && !recognitionRef.current && !restartTimerRef.current) {
         if (isOverlay) {
           activateConversation();
         } else {
@@ -678,7 +771,11 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
       }
     };
     const resumeIfDetached = () => {
-      if ((stateRef.current === 'STANDBY' || stateRef.current === 'LISTENING') && !recognitionRef.current) {
+      if (
+        (stateRef.current === 'STANDBY' || stateRef.current === 'LISTENING')
+        && !recognitionRef.current
+        && !restartTimerRef.current
+      ) {
         beginRecognitionCycleRef.current?.();
       }
     };
@@ -719,6 +816,9 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     if (!approvalId || approvalBusyRef.current) return;
     approvalBusyRef.current = true;
     setApprovalBusy(true);
+    clearTimers();
+    stopAudioMeter();
+    stopRecognitionOnly();
     try {
       const identity = getOrCreateInternalIdentity();
       const action = approved ? 'approve' : 'deny';
@@ -749,7 +849,7 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
       approvalBusyRef.current = false;
       setApprovalBusy(false);
     }
-  }, [armInactivityFallback, setPhase, speakResponse, startAudioMeter]);
+  }, [armInactivityFallback, clearTimers, setPhase, speakResponse, startAudioMeter, stopAudioMeter, stopRecognitionOnly]);
 
   useEffect(() => {
     decideApprovalRef.current = decideApproval;

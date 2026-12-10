@@ -724,4 +724,117 @@ describe('T.E.J.A.S. Voice-First Landing Screen', () => {
       vi.useRealTimers();
     }
   });
+
+  it('breaks out of rapid SpeechRecognition aborted or audio-capture loops instead of spinning forever', async () => {
+    vi.useFakeTimers();
+    const instances = [];
+    window.SpeechRecognition = class MockLoopSR {
+      constructor() {
+        this.continuous = false;
+        instances.push(this);
+      }
+      start() {}
+      stop() {}
+    };
+
+    try {
+      vi.stubGlobal('fetch', vi.fn((url) => {
+        if (url === '/api/v1/health') {
+          return mockResponse(200, { status: 'UP', database: 'UP', aiProvider: 'gemini', securityEnabled: false });
+        }
+        if (url === '/api/v1/devices/register') {
+          return mockResponse(200, { id: 1, deviceUid: 'u1', deviceName: 'NODE-1', deviceType: 'WINDOWS_PWA', lastSeenAt: new Date().toISOString() });
+        }
+        if (url === '/api/v1/devices') {
+          return mockResponse(200, []);
+        }
+        return mockResponse(404, { message: 'Not Found' });
+      }));
+
+      render(<App />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120);
+      });
+      expect(instances).toHaveLength(1);
+
+      // 3 consecutive aborted cycles should cleanly pause voice to IDLE instead of restarting forever
+      for (let i = 0; i < 3; i += 1) {
+        const current = instances[instances.length - 1];
+        await act(async () => {
+          current.onerror?.({ error: 'aborted' });
+          current.onend?.();
+          await vi.advanceTimersByTimeAsync(2100);
+        });
+      }
+
+      const countAtPause = instances.length;
+      expect(countAtPause).toBe(3);
+      expect(screen.getByText('Voice Paused')).toBeInTheDocument();
+      expect(screen.getByText('Tap microphone to start listening.')).toBeInTheDocument();
+
+      // Advance time further: no more restarts occur
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(instances.length).toBe(countAtPause);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps Android mobile browsers in IDLE on mount and pauses cleanly on no-speech without chiming loop', async () => {
+    vi.useFakeTimers();
+    const instances = [];
+    window.SpeechRecognition = class MockAndroidSR {
+      constructor() {
+        instances.push(this);
+      }
+      start() {}
+      stop() {}
+    };
+    const uaGetter = vi.spyOn(window.navigator, 'userAgent', 'get')
+      .mockReturnValue('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36');
+
+    try {
+      vi.stubGlobal('fetch', vi.fn((url) => {
+        if (url === '/api/v1/health') {
+          return mockResponse(200, { status: 'UP', database: 'UP', aiProvider: 'gemini', securityEnabled: false });
+        }
+        if (url === '/api/v1/devices/register') {
+          return mockResponse(200, { id: 1, deviceUid: 'u1', deviceName: 'UNIT-81LR', deviceType: 'ANDROID_MOBILE_PWA', lastSeenAt: new Date().toISOString() });
+        }
+        if (url === '/api/v1/devices') {
+          return mockResponse(200, []);
+        }
+        return mockResponse(404, { message: 'Not Found' });
+      }));
+
+      render(<App />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200);
+      });
+
+      expect(instances).toHaveLength(0);
+      expect(screen.getByText('Voice Paused')).toBeInTheDocument();
+      expect(screen.getByText('Tap microphone to start listening.')).toBeInTheDocument();
+
+      // Tapping mic starts a single listening turn; no-speech pauses back cleanly instead of looping
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Activate voice assistant/i }));
+      });
+      expect(instances).toHaveLength(1);
+      expect(screen.getByText('Listening Live')).toBeInTheDocument();
+
+      await act(async () => {
+        instances[0].onerror({ error: 'no-speech' });
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(instances).toHaveLength(1);
+      expect(screen.getByText('Voice Paused')).toBeInTheDocument();
+      expect(screen.getByText('Tap microphone to speak.')).toBeInTheDocument();
+    } finally {
+      uaGetter.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });
