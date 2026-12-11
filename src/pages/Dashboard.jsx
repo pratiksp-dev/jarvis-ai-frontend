@@ -67,6 +67,8 @@ export function Dashboard() {
           screenInspecting={voice.screenInspecting}
           pendingApproval={voice.pendingApproval}
           approvalBusy={voice.approvalBusy}
+          clientActions={voice.clientActions}
+          onDismissClientActions={voice.clearClientActions}
           onApprove={(id) => voice.decideApproval(id, true)}
           onDeny={(id) => voice.decideApproval(id, false)}
           onActivateCore={
