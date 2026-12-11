@@ -14,8 +14,6 @@ export function JarvisCore({
   screenInspecting = false,
   pendingApproval,
   approvalBusy,
-  clientActions = [],
-  onDismissClientActions,
   onApprove,
   onDeny,
   onActivateCore,
@@ -40,22 +38,6 @@ export function JarvisCore({
           <div className="screen-inspecting-badge" role="status" aria-live="polite">
             <span className="screen-inspecting-dot" aria-hidden="true" />
             <span>Inspecting Screen</span>
-          </div>
-        )}
-        {clientActions.length > 0 && (
-          <div className="client-action-bar" role="region" aria-label="Browser Actions">
-            {clientActions.map((action, idx) => (
-              <a
-                key={`${action.url}-${idx}`}
-                href={action.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hud-action-btn client-action-btn"
-                onClick={onDismissClientActions}
-              >
-                {action.label || 'Open Link'}
-              </a>
-            ))}
           </div>
         )}
       </div>

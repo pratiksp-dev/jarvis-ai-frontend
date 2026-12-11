@@ -96,7 +96,6 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
   const [pendingApproval, setPendingApproval] = useState(null);
   const [approvalBusy, setApprovalBusy] = useState(false);
   const [screenInspecting, setScreenInspecting] = useState(false);
-  const [clientActions, setClientActions] = useState([]);
 
   const recognitionRef = useRef(null);
   const restartTimerRef = useRef(null);
@@ -405,7 +404,6 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     clearTimers();
     stopAudioMeter();
     stopRecognitionOnly();
-    setClientActions([]);
     inspectIntentRef.current = SCREEN_INSPECTION_INTENT_REGEX.test(queryText);
     setPhase('PROCESSING');
     setStatusMessage(`Processing: "${queryText}"`);
@@ -438,17 +436,6 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
       pendingApprovalRef.current = nextApproval;
       setTaskStatus(reply?.taskStatus || 'COMPLETED');
       setPendingApproval(nextApproval);
-      const safeActions = Array.isArray(reply?.clientActions)
-        ? reply.clientActions.filter((item) => item?.type === 'OPEN_URL' && /^https?:\/\//i.test(item?.url || ''))
-        : [];
-      setClientActions(safeActions);
-      if (safeActions.length > 0 && typeof window !== 'undefined' && typeof window.open === 'function') {
-        try {
-          window.open(safeActions[0].url, '_blank', 'noopener,noreferrer');
-        } catch {
-          // Popup blocker on mobile/desktop: fallback button remains visible in JarvisCore
-        }
-      }
       setPhase('EXECUTING');
       const responseText = reply?.reply || 'Done.';
       setStatusMessage(responseText);
@@ -884,8 +871,6 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     screenInspecting,
     pendingApproval,
     approvalBusy,
-    clientActions,
-    clearClientActions: () => setClientActions([]),
     decideApproval,
     startStandby,
     activateConversation,

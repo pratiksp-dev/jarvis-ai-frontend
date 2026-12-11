@@ -785,23 +785,6 @@
   color: #ffd7dc;
 }
 
-.client-action-bar {
-  margin-top: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-
-.client-action-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-  border-color: rgba(0, 217, 255, 0.72);
-  color: var(--text-primary);
-}
-
 .hud-select-input {
   padding: 6px 10px;
   border-radius: 6px;
