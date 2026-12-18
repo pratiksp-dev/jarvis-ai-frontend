@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StatusIndicator } from '../common/StatusIndicator.jsx';
 
-export function FooterBar({ online, nodesCount }) {
+export function FooterBar({ online, nodesCount, companion }) {
   const [timeStr, setTimeStr] = useState(() =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
   );
@@ -28,6 +28,18 @@ export function FooterBar({ online, nodesCount }) {
           tone={online ? 'online' : 'offline'}
           label={online ? 'System Online' : 'System Offline'}
         />
+        {companion && (
+          <span
+            className="footer-companion-badge"
+            title={companion.recoveryGuidance || companion.label}
+            aria-label={`Windows Companion Status: ${companion.label}`}
+          >
+            <StatusIndicator
+              tone={companion.tone}
+              label={companion.shortLabel}
+            />
+          </span>
+        )}
         <span className="footer-status-sub">{subtext}</span>
       </div>
 

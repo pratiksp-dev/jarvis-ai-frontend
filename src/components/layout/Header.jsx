@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
 
-export function Header({ showSettings, onToggleSettings, isOverlay = false }) {
+export function Header({
+  showSettings,
+  onToggleSettings,
+  isOverlay = false,
+  canLogout = false,
+  onLogout,
+}) {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const openMiniOverlay = () => {
@@ -43,7 +49,7 @@ export function Header({ showSettings, onToggleSettings, isOverlay = false }) {
           <circle cx="24" cy="24" r="5.5" fill="#00D9FF" />
         </svg>
         <div>
-          <h1 className="brand-name">T.E.J.A.S</h1>
+          <h1 className="brand-name">J.A.R.V.I.S</h1>
           <p className="brand-tagline">Your Personal AI Assistant</p>
         </div>
       </div>
@@ -87,6 +93,21 @@ export function Header({ showSettings, onToggleSettings, isOverlay = false }) {
               <line x1="3" y1="21" x2="10" y2="14" />
             </svg>
           )}
+          </button>
+        )}
+
+        {!isOverlay && canLogout && (
+          <button
+            type="button"
+            className="icon-action-btn"
+            onClick={onLogout}
+            aria-label="Lock Console"
+            title="Lock Console"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="11" width="18" height="11" rx="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
           </button>
         )}
 

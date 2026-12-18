@@ -1,6 +1,8 @@
 import React from 'react';
 import { ConnectedNodes } from '../components/widgets/ConnectedNodes.jsx';
+import { DesktopCompanionPanel } from '../components/widgets/DesktopCompanionPanel.jsx';
 import { MemoryManager } from '../components/widgets/MemoryManager.jsx';
+import { OperatorSecurityPanel } from '../components/widgets/OperatorSecurityPanel.jsx';
 
 const LOCATION_LABELS = {
   READY: 'System Location Active',
@@ -22,13 +24,19 @@ export function Settings({
   deviceStatus,
   deviceLocation,
   securityEnabled,
+  auth,
+  agentStatus,
+  backendOnline,
   onClose,
 }) {
+  const effectiveSecurity = auth?.authStatus?.securityEnabled ?? securityEnabled;
+  const currentSessionId = auth?.authStatus?.sessionId || null;
+
   return (
     <div className="settings-backdrop" role="dialog" aria-modal="true" aria-label="Tejas Settings">
       <div className="settings-modal">
         <div className="panel-head">
-          <span className="panel-head-title">T.E.J.A.S. System Settings</span>
+          <span className="panel-head-title">J.A.R.V.I.S. System Settings</span>
           <button type="button" className="hud-link-btn" onClick={onClose}>
             Close
           </button>
@@ -50,7 +58,8 @@ export function Settings({
         <div className="node-card">
           <strong style={{ fontSize: '0.86rem' }}>Voice Interaction Protocol (Synced)</strong>
           <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-            Listens automatically for the wake word <strong>&ldquo;Ojas&rdquo;</strong> when active.
+            Listens automatically for the wake word <strong>&ldquo;Jarvis&rdquo;</strong> when active. Say{' '}
+            <strong>&ldquo;Jarvis terminate&rdquo;</strong> to end.
           </p>
           <div style={{ display: 'flex', gap: '8px', marginTop: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
             <button
@@ -104,6 +113,16 @@ export function Settings({
           )}
         </div>
 
+        {agentStatus && (
+          <DesktopCompanionPanel
+            backendOnline={backendOnline}
+            canAccessProtected={auth ? auth.canAccessProtected : true}
+            agentStatus={agentStatus}
+          />
+        )}
+
+        {auth && <OperatorSecurityPanel auth={auth} />}
+
         <MemoryManager />
 
         <ConnectedNodes
@@ -111,10 +130,11 @@ export function Settings({
           currentAlias={deviceStatus.currentAlias}
           syncState={deviceStatus.syncState}
           error={deviceStatus.error}
-          securityEnabled={securityEnabled}
+          securityEnabled={effectiveSecurity}
+          currentSessionId={currentSessionId}
           onSync={deviceStatus.syncNode}
           onRefresh={deviceStatus.refreshNodes}
-          onRevokeSession={deviceStatus.revokeSession}
+          onRevokeSession={auth?.revokeSession || deviceStatus.revokeSession}
         />
       </div>
     </div>

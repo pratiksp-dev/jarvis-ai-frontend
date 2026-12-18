@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiRequest } from '../services/apiClient.js';
+import { apiRequest, synthesizeSpeechBlob } from '../services/apiClient.js';
 import { getOrCreateInternalIdentity } from '../services/deviceService.js';
 import { fetchAssistantSettings, updateAssistantSettings } from '../services/settingsService.js';
 
@@ -16,8 +16,8 @@ const ENVELOPE = Array.from({ length: BAR_COUNT }, (_, i) => {
 
 const IDLE_LEVELS = ENVELOPE.map((w) => Number((0.06 + w * 0.08).toFixed(3)));
 
-const WAKE_WORDS = ['ojas', 'ojus', 'ojaas', 'o jas', 'oh jas', 'ओजस'];
-const END_COMMAND_REGEX = /^(?:(?:(?:hey\s+)?(?:ojas|ojus|tejas|jarvis)\s+)?(?:end(?:\s+(?:conversation|session|now|ojas|ojus|tejas|jarvis|please))?|stop\s+(?:listening|conversation)|bye(?:\s+(?:ojas|ojus|tejas|jarvis))?|बंद कर|समाप्त)(?:\s+(?:now|ojas|ojus|please))?|(?:(?:hey\s+)?(?:ojas|ojus)\s+and|and\s+(?:ojas|ojus)))[.!?]*$/i;
+const WAKE_WORDS = ['jarvisss', 'jarvish', 'jarves', 'jarvis', 'जार्विस'];
+const END_COMMAND_REGEX = /^(?:(?:hey\s+)?jarvis[\s,.:;!?-]+terminate|terminate(?:\s+jarvis)?|(?:(?:hey\s+)?jarvis\s+)?(?:end(?:\s+(?:conversation|session|now|jarvis|please))?|stop\s+(?:listening|conversation)|bye(?:\s+jarvis)?|बंद कर|समाप्त))(?:\s+(?:now|jarvis|please))?[.!?]*$/i;
 const SCREEN_INSPECTION_INTENT_REGEX = /\b(read|explain|summarize|what(?:'s| is)\s+(?:on|displayed|shown)|describe|check)\b.*\b(screen|display|page|tab|error|window|document)\b/i;
 const NEGATION_WORD_REGEX = /\b(?:no|nope|nah|not|never|don'?t|do not|cancel|stop|deny|reject|abort|nahi|mat|nako)\b/i;
 const APPROVAL_YES_REGEX = /^(?:(?:yes|yeah|yep|yup|sure|ok|okay|alright|fine|of course|definitely|haan|ha|ho|ji)(?:\s+(?:please|confirm|approve(?:d| it)?|go ahead|do it|send(?: it| that| now)?|connect(?: it)?|kar do|bhej do|thik hai|theek hai))?|confirm|approved?|go ahead|do it|please do|please send(?: it)?|send(?: it| that| now)?|connect(?: it)?|kar do|bhej do|thik hai|theek hai)(?:\s+(?:please|now))?[.!?]*$/i;
@@ -26,7 +26,7 @@ const APPROVAL_NO_REGEX = /^(?:(?:no|nope|nah|nahi|nako)(?:\s+(?:please|cancel(?
 export function parseApprovalVoiceDecision(transcript) {
   const cleaned = String(transcript || '')
     .trim()
-    .replace(/^(?:hey\s+)?(?:ojas|ojus|ojaas|o\s+just|o\s+jas|oh\s+jas|tejas|jarvis|ओजस)[\s,.:;!?-]*/i, '')
+    .replace(/^(?:hey\s+)?(?:jarvis|jarvish|jarves|जार्विस)[\s,.:;!?-]*/i, '')
     .trim();
   if (!cleaned) return null;
   if (APPROVAL_NO_REGEX.test(cleaned)) return 'DENY';
@@ -42,12 +42,6 @@ export function parseWakeUtterance(transcript) {
   if (!cleaned) return { isWake: false, query: '' };
 
   const lower = cleaned.toLowerCase();
-  if (/^o\s+just\b/i.test(lower)) {
-    const after = cleaned
-      .replace(/^o\s+just\b[\s,.:;!?-]*/i, '')
-      .trim();
-    return { isWake: true, query: after };
-  }
   for (const wake of WAKE_WORDS) {
     const idx = lower.indexOf(wake);
     if (idx !== -1) {
@@ -71,7 +65,7 @@ function isMobileOrAndroidClient() {
 }
 
 export function useVoiceAssistant(getLocationContext, options = {}) {
-  const { isOverlay = false } = options;
+  const { isOverlay = false, canAccessProtected = true } = options;
   const SpeechRecognitionCtor = typeof window !== 'undefined'
     ? window.SpeechRecognition || window.webkitSpeechRecognition
     : null;
@@ -86,7 +80,7 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
   );
   const [standbyTimeoutSec, setStandbyTimeoutSecState] = useState(25);
   const [assistantMeta, setAssistantMeta] = useState({
-    assistantName: 'Tejas',
+    assistantName: 'Jarvis',
     preferredVoiceLang: 'en-IN',
   });
   const [settingsSyncError, setSettingsSyncError] = useState('');
@@ -101,6 +95,9 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
   const restartTimerRef = useRef(null);
   const standbyTimerRef = useRef(null);
   const speakTimerRef = useRef(null);
+  const audioPlayerRef = useRef(null);
+  const audioObjectUrlRef = useRef(null);
+  const speechSeqRef = useRef(0);
   const modeRef = useRef(voiceMode);
   const stateRef = useRef(voiceState);
   const audioCtxRef = useRef(null);
@@ -164,6 +161,9 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
   }, [autoSpeak]);
 
   useEffect(() => {
+    if (!canAccessProtected) {
+      return undefined;
+    }
     let active = true;
     fetchAssistantSettings()
       .then((remote) => {
@@ -181,7 +181,7 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
           setStandbyTimeoutSecState(remote.standbyTimeoutSec);
         }
         setAssistantMeta({
-          assistantName: remote.assistantName || 'Tejas',
+          assistantName: remote.assistantName || 'Jarvis',
           preferredVoiceLang: remote.preferredVoiceLang || 'en-IN',
         });
         setSettingsSyncError('');
@@ -192,7 +192,7 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [canAccessProtected]);
 
   const persistRemoteSettings = useCallback(async (nextMode, nextAutoSpeak, nextTimeoutSec) => {
     setSettingsSyncError('');
@@ -332,24 +332,55 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     }
   }, []);
 
+  const cancelActiveSpeech = useCallback(() => {
+    speechSeqRef.current += 1;
+    if (speakTimerRef.current) {
+      clearTimeout(speakTimerRef.current);
+      speakTimerRef.current = null;
+    }
+    if (audioPlayerRef.current) {
+      try {
+        audioPlayerRef.current.onended = null;
+        audioPlayerRef.current.onerror = null;
+        audioPlayerRef.current.pause();
+        audioPlayerRef.current.src = '';
+      } catch {
+        // Ignore audio cleanup errors
+      }
+      audioPlayerRef.current = null;
+    }
+    if (audioObjectUrlRef.current && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try {
+        URL.revokeObjectURL(audioObjectUrlRef.current);
+      } catch {
+        // Ignore URL cleanup errors
+      }
+      audioObjectUrlRef.current = null;
+    }
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore speechSynthesis cancel errors
+      }
+    }
+  }, []);
+
   const stopVoice = useCallback((customMessage) => {
     clearTimers();
     stopAudioMeter();
     setPhase('IDLE');
     stopRecognitionOnly();
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
+    cancelActiveSpeech();
     setStatusMessage(customMessage || 'Voice standby paused.');
-  }, [clearTimers, setPhase, stopAudioMeter, stopRecognitionOnly]);
+  }, [cancelActiveSpeech, clearTimers, setPhase, stopAudioMeter, stopRecognitionOnly]);
 
-  const speakResponse = useCallback((text, onDone) => {
-    if (!autoSpeak || typeof window === 'undefined' || !window.speechSynthesis) {
+  const speakWithBrowserFallback = useCallback((text, seq, onDone) => {
+    if (seq !== speechSeqRef.current) return;
+    if (typeof window === 'undefined' || !window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') {
       onDone?.();
       return;
     }
-    setPhase('SPEAKING');
-    window.speechSynthesis.cancel();
     let settled = false;
     const finishSpeech = () => {
       if (settled) return;
@@ -360,10 +391,9 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
       }
       onDone?.();
     };
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new window.SpeechSynthesisUtterance(text);
     utterance.onend = finishSpeech;
     utterance.onerror = finishSpeech;
-    // Safety fallback: Chrome can stall utterance.onend when media plays or a tab loses focus.
     const maxSpeakMs = Math.min(18000, Math.max(4000, String(text || '').length * 95));
     speakTimerRef.current = setTimeout(() => {
       try {
@@ -374,7 +404,89 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
       finishSpeech();
     }, maxSpeakMs);
     window.speechSynthesis.speak(utterance);
-  }, [autoSpeak, setPhase]);
+  }, []);
+
+  const speakResponse = useCallback((text, onDone) => {
+    if (!autoSpeak || !String(text || '').trim()) {
+      onDone?.();
+      return;
+    }
+    cancelActiveSpeech();
+    const seq = speechSeqRef.current;
+    setPhase('SPEAKING');
+
+    const canPlayAudio =
+      typeof window !== 'undefined'
+      && typeof window.Audio === 'function'
+      && typeof URL !== 'undefined'
+      && typeof URL.createObjectURL === 'function';
+
+    if (!canPlayAudio) {
+      speakWithBrowserFallback(text, seq, onDone);
+      return;
+    }
+
+    synthesizeSpeechBlob(text)
+      .then((blob) => {
+        if (seq !== speechSeqRef.current) return;
+        const objectUrl = URL.createObjectURL(blob);
+        audioObjectUrlRef.current = objectUrl;
+        const audio = new window.Audio(objectUrl);
+        audioPlayerRef.current = audio;
+
+        let settled = false;
+        const finishAudio = () => {
+          if (settled) return;
+          settled = true;
+          if (speakTimerRef.current) {
+            clearTimeout(speakTimerRef.current);
+            speakTimerRef.current = null;
+          }
+          if (audioPlayerRef.current === audio) {
+            audioPlayerRef.current = null;
+          }
+          if (audioObjectUrlRef.current === objectUrl) {
+            try {
+              URL.revokeObjectURL(objectUrl);
+            } catch {
+              // Ignore revoke errors
+            }
+            audioObjectUrlRef.current = null;
+          }
+          if (seq === speechSeqRef.current) {
+            onDone?.();
+          }
+        };
+
+        audio.onended = finishAudio;
+        audio.onerror = () => {
+          finishAudio();
+        };
+
+        const maxAudioMs = Math.min(45000, Math.max(8000, String(text || '').length * 140));
+        speakTimerRef.current = setTimeout(() => {
+          try {
+            audio.pause();
+          } catch {
+            // Ignore pause errors
+          }
+          finishAudio();
+        }, maxAudioMs);
+
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            if (seq !== speechSeqRef.current) return;
+            cancelActiveSpeech();
+            speakWithBrowserFallback(text, speechSeqRef.current, onDone);
+          });
+        }
+      })
+      .catch(() => {
+        if (seq !== speechSeqRef.current) return;
+        speakWithBrowserFallback(text, seq, onDone);
+      });
+  }, [autoSpeak, cancelActiveSpeech, setPhase, speakWithBrowserFallback]);
 
   const beginRecognitionCycleRef = useRef(null);
 
@@ -673,14 +785,12 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     stopAudioMeter();
     consecutiveLoopErrorsRef.current = 0;
     lastErrorCodeRef.current = '';
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
+    cancelActiveSpeech();
 
     setPhase('STANDBY');
     setStatusMessage('How can I help you today?');
     beginRecognitionCycle();
-  }, [SpeechRecognitionCtor, beginRecognitionCycle, clearTimers, setPhase, stopAudioMeter]);
+  }, [SpeechRecognitionCtor, beginRecognitionCycle, cancelActiveSpeech, clearTimers, setPhase, stopAudioMeter]);
 
   // Direct manual mic click: immediately wake into LISTENING so user can speak without saying wake word
   const activateConversation = useCallback(() => {
@@ -693,9 +803,7 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     clearTimers();
     consecutiveLoopErrorsRef.current = 0;
     lastErrorCodeRef.current = '';
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
+    cancelActiveSpeech();
 
     setPhase('LISTENING');
     setStatusMessage('Listening...');
@@ -706,6 +814,7 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
     SpeechRecognitionCtor,
     armInactivityFallback,
     beginRecognitionCycle,
+    cancelActiveSpeech,
     clearTimers,
     setPhase,
     startAudioMeter,

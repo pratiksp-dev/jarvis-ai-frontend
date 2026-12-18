@@ -1,4 +1,4 @@
-import { apiRequest } from './apiClient.js';
+import { apiRequest, setDeviceUidProvider } from './apiClient.js';
 
 const DEVICE_UID_KEY = 'jarvis_device_uid';
 const DEVICE_NAME_KEY = 'jarvis_device_name';
@@ -74,6 +74,8 @@ export function getOrCreateInternalIdentity() {
     displayAlias: savedLabel && savedLabel.trim() ? savedLabel.trim() : defaultAlias,
   };
 }
+
+setDeviceUidProvider(() => getOrCreateInternalIdentity().internalUid);
 
 export function savePreferredAlias(alias) {
   localStorage.setItem(DEVICE_NAME_KEY, alias.trim());

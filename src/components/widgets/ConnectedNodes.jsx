@@ -34,6 +34,7 @@ export function ConnectedNodes({
   syncState,
   error,
   securityEnabled,
+  currentSessionId,
   onSync,
   onRefresh,
   onRevokeSession,
@@ -49,10 +50,14 @@ export function ConnectedNodes({
 
   const handleRevokeAttempt = async () => {
     if (!securityEnabled) {
-      setRevokeNote('Session revocation activates once Cloud Security (Phase 3) is enabled.');
+      setRevokeNote('Session revocation is available only when operator security is enabled.');
       return;
     }
-    const result = await onRevokeSession('current');
+    if (!currentSessionId) {
+      setRevokeNote('No active operator session ID found.');
+      return;
+    }
+    const result = await onRevokeSession(currentSessionId);
     setRevokeNote(result.ok ? 'Session revoked.' : result.message);
   };
 

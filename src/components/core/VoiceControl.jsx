@@ -2,7 +2,7 @@ import React from 'react';
 
 const STATE_CAPTIONS = {
   IDLE: 'Voice Paused',
-  STANDBY: 'Listening for "Ojas"',
+  STANDBY: 'Listening for "Jarvis"',
   LISTENING: 'Listening Live',
   PROCESSING: 'Processing',
   SPEAKING: 'Speaking',

@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { UnlockScreen } from '../components/auth/UnlockScreen.jsx';
 import { JarvisCore } from '../components/core/JarvisCore.jsx';
 import { VoiceControl } from '../components/core/VoiceControl.jsx';
 import { FooterBar } from '../components/layout/FooterBar.jsx';
 import { Header } from '../components/layout/Header.jsx';
 import { HexBackground } from '../components/layout/HexBackground.jsx';
+import { useAgentStatus } from '../hooks/useAgentStatus.js';
+import { useAuthSession } from '../hooks/useAuthSession.js';
 import { useDeviceLocation } from '../hooks/useDeviceLocation.js';
 import { useDeviceStatus } from '../hooks/useDeviceStatus.js';
 import { useVoiceAssistant } from '../hooks/useVoiceAssistant.js';
@@ -21,15 +24,23 @@ export function Dashboard() {
     checkedAt: null,
   });
 
+  const auth = useAuthSession();
   const deviceStatus = useDeviceStatus();
   const deviceLocation = useDeviceLocation();
-  const voice = useVoiceAssistant(deviceLocation.getContextPayload, { isOverlay });
+  const voice = useVoiceAssistant(deviceLocation.getContextPayload, {
+    isOverlay,
+    canAccessProtected: auth.canAccessProtected,
+  });
+  const agentStatus = useAgentStatus({
+    backendOnline: health.online,
+    canPoll: auth.canAccessProtected,
+  });
 
   const refreshHealthAndSync = useCallback(async () => {
     try {
       const h = await fetchBackendHealth();
       setHealth(h);
-      if (h.online) {
+      if (h.online && auth.canAccessProtected) {
         await deviceStatus.syncNode();
       }
     } catch {
@@ -40,13 +51,36 @@ export function Dashboard() {
         checkedAt: new Date().toISOString(),
       }));
     }
-  }, [deviceStatus]);
+  }, [auth.canAccessProtected, deviceStatus]);
 
   useEffect(() => {
+    if (!auth.ready) return;
     refreshHealthAndSync();
-    // Initial boot connection check
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [auth.ready, auth.canAccessProtected]);
+
+  useEffect(() => {
+    if (auth.requiresUnlock) {
+      setShowSettings(false);
+      voice.stopVoice?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auth.requiresUnlock]);
+
+  if (auth.requiresUnlock) {
+    return (
+      <UnlockScreen
+        passcodeConfigured={auth.authStatus.passcodeConfigured}
+        locked={auth.authStatus.locked}
+        retryAfterSeconds={auth.authStatus.retryAfterSeconds}
+        busy={auth.busy}
+        error={auth.authError}
+        notice={auth.sessionNotice}
+        onLogin={auth.login}
+        onSetupPasscode={auth.setupAndUnlock}
+      />
+    );
+  }
 
   return (
     <div className={`voice-shell${isOverlay ? ' voice-shell--overlay' : ''}`}>
@@ -57,6 +91,8 @@ export function Dashboard() {
         isOverlay={isOverlay}
         showSettings={showSettings}
         onToggleSettings={() => setShowSettings((prev) => !prev)}
+        canLogout={Boolean(auth.authStatus.securityEnabled && auth.authStatus.authenticated)}
+        onLogout={auth.logout}
       />
 
       <main className="landing-center-stage">
@@ -87,7 +123,11 @@ export function Dashboard() {
       </main>
 
       {!isOverlay && (
-        <FooterBar online={health.online} nodesCount={deviceStatus.nodes.length} />
+        <FooterBar
+          online={health.online}
+          nodesCount={deviceStatus.nodes.length}
+          companion={agentStatus.companion}
+        />
       )}
 
       {showSettings && (
@@ -102,6 +142,9 @@ export function Dashboard() {
           deviceStatus={deviceStatus}
           deviceLocation={deviceLocation}
           securityEnabled={health.securityEnabled}
+          auth={auth}
+          agentStatus={agentStatus}
+          backendOnline={health.online}
           onClose={() => setShowSettings(false)}
         />
       )}
