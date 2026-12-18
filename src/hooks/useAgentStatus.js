@@ -30,12 +30,17 @@ export function useAgentStatus({ backendOnline, canPoll }) {
   }, [backendOnline, canPoll, selectedCapability]);
 
   useEffect(() => {
-    if (backendOnline && canPoll) {
-      refreshAgentStatus();
-    } else {
+    if (!backendOnline || !canPoll) {
       setRawStatus(null);
+      return undefined;
     }
-  }, [backendOnline, canPoll, refreshAgentStatus]);
+    refreshAgentStatus();
+    const pollMs = rawStatus?.statusCode === 'ONLINE' ? 45000 : 15000;
+    const timer = setInterval(() => {
+      refreshAgentStatus();
+    }, pollMs);
+    return () => clearInterval(timer);
+  }, [backendOnline, canPoll, rawStatus?.statusCode, refreshAgentStatus]);
 
   const companion = classifyCompanionStatus(rawStatus, {
     backendOnline,
