@@ -463,15 +463,30 @@ export function useVoiceAssistant(getLocationContext, options = {}) {
           finishAudio();
         };
 
-        const maxAudioMs = Math.min(45000, Math.max(8000, String(text || '').length * 140));
-        speakTimerRef.current = setTimeout(() => {
-          try {
-            audio.pause();
-          } catch {
-            // Ignore pause errors
+        const armAudioSafetyTimer = (durationSec) => {
+          if (speakTimerRef.current) {
+            clearTimeout(speakTimerRef.current);
           }
-          finishAudio();
-        }, maxAudioMs);
+          const timeoutMs =
+            Number.isFinite(durationSec) && durationSec > 0
+              ? Math.ceil(durationSec * 1000) + 5000
+              : 120000;
+          speakTimerRef.current = setTimeout(() => {
+            try {
+              audio.pause();
+            } catch {
+              // Ignore pause errors
+            }
+            finishAudio();
+          }, timeoutMs);
+        };
+
+        audio.onloadedmetadata = () => {
+          if (!settled && seq === speechSeqRef.current) {
+            armAudioSafetyTimer(audio.duration);
+          }
+        };
+        armAudioSafetyTimer(NaN);
 
         const playPromise = audio.play();
         if (playPromise && typeof playPromise.catch === 'function') {
