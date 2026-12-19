@@ -121,7 +121,7 @@ export function Settings({
           />
         )}
 
-        {auth && <OperatorSecurityPanel auth={auth} />}
+        {effectiveSecurity && auth && <OperatorSecurityPanel auth={auth} />}
 
         <MemoryManager />
 
