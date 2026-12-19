@@ -28,7 +28,7 @@ export function FooterBar({ online, nodesCount, companion }) {
           tone={online ? 'online' : 'offline'}
           label={online ? 'System Online' : 'System Offline'}
         />
-        {companion && (
+        {companion && companion.code !== 'DESKTOP_COMPANION_DISABLED' && (
           <span
             className="footer-companion-badge"
             title={companion.recoveryGuidance || companion.label}
