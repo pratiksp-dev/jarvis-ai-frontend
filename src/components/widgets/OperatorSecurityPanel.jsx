@@ -9,8 +9,11 @@ export function OperatorSecurityPanel({ auth }) {
     busy,
     loadSessions,
     revokeSession,
+    revokeOtherSessions,
     logout,
   } = auth;
+
+  const activeSessions = sessions.filter((s) => !s.revoked);
 
   useEffect(() => {
     if (authStatus.securityEnabled && authStatus.authenticated) {
@@ -36,6 +39,16 @@ export function OperatorSecurityPanel({ auth }) {
           <button type="button" className="hud-link-btn" onClick={loadSessions} disabled={busy}>
             Refresh
           </button>
+          {activeSessions.length > 1 && typeof revokeOtherSessions === 'function' && (
+            <button
+              type="button"
+              className="hud-link-btn"
+              onClick={revokeOtherSessions}
+              disabled={busy}
+            >
+              Revoke Others
+            </button>
+          )}
           <button
             type="button"
             className="hud-action-btn"
@@ -58,11 +71,11 @@ export function OperatorSecurityPanel({ auth }) {
         <div className="state-box error">{sessionsError}</div>
       )}
 
-      {sessions.length === 0 ? (
+      {activeSessions.length === 0 ? (
         <div className="state-box">No active operator sessions found.</div>
       ) : (
         <ul className="nodes-list">
-          {sessions.map((session) => (
+          {activeSessions.map((session) => (
             <li key={session.sessionId} className={`node-card ${session.current ? 'current' : ''}`}>
               <div className="node-card-top">
                 <div className="node-alias-group">

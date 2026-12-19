@@ -98,6 +98,7 @@ export function useDeviceLocation() {
   }), [coords, timeZone]);
 
   return {
+    coords,
     locationStatus,
     timeZone,
     requestLocation,

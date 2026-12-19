@@ -66,6 +66,12 @@ export async function revokeOperatorSession(sessionId) {
   });
 }
 
+export async function revokeOtherOperatorSessions() {
+  return apiRequest('/auth/sessions/revoke-others', {
+    method: 'POST',
+  });
+}
+
 export async function createAgentPairing({ deviceUid, deviceLabel } = {}) {
   const identity = getOrCreateInternalIdentity();
   return apiRequest('/agent/pairings', {

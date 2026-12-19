@@ -2,6 +2,10 @@ import { apiRequest, setDeviceUidProvider } from './apiClient.js';
 
 const DEVICE_UID_KEY = 'jarvis_device_uid';
 const DEVICE_NAME_KEY = 'jarvis_device_name';
+const DEVICE_CUSTOM_NAME_KEY = 'jarvis_device_custom_name';
+const DEVICE_MODEL_KEY = 'jarvis_device_model';
+const DEVICE_LOCATION_KEY = 'jarvis_device_location_label';
+const LEGACY_CALLSIGN_REGEX = /^(?:NODE|ORBIT|HELIOS|UNIT|PULSE|NEXUS)-[A-Z0-9]+$/i;
 const CALLSIGN_PREFIXES = ['NODE', 'ORBIT', 'HELIOS', 'UNIT', 'PULSE', 'NEXUS'];
 
 function fnv1aHash(value) {
@@ -55,6 +59,81 @@ export function formatCategoryLabel(deviceType) {
   }
 }
 
+export function detectDeviceModelLabel() {
+  if (typeof localStorage !== 'undefined') {
+    const cachedModel = localStorage.getItem(DEVICE_MODEL_KEY);
+    if (cachedModel && cachedModel.trim()) {
+      return cachedModel.trim();
+    }
+  }
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const lower = ua.toLowerCase();
+  if (lower.includes('android')) {
+    const match = ua.match(/Android\s+[^;)]+;\s*([^;)]+?)(?:\s+Build\/|\))/i);
+    const parsedModel = match?.[1]?.trim();
+    if (parsedModel && parsedModel.toLowerCase() !== 'k' && parsedModel.toLowerCase() !== 'wv') {
+      return parsedModel;
+    }
+    return detectDeviceCategory() === 'ANDROID_TABLET_PWA' ? 'Android Tablet' : 'Android Phone';
+  }
+  if (lower.includes('iphone')) return 'iPhone';
+  if (lower.includes('ipad')) return 'iPad';
+  if (lower.includes('windows')) return 'Windows';
+  if (lower.includes('macintosh') || lower.includes('mac os')) return 'Mac';
+  return 'Web Device';
+}
+
+export function buildDefaultDeviceLabel() {
+  const model = detectDeviceModelLabel();
+  const loc = typeof localStorage !== 'undefined' ? localStorage.getItem(DEVICE_LOCATION_KEY) : '';
+  return loc && loc.trim() ? `${model}, ${loc.trim()}` : model;
+}
+
+export async function refreshDeviceContextMetadata() {
+  let changed = false;
+  if (typeof navigator !== 'undefined' && navigator.userAgentData?.getHighEntropyValues) {
+    try {
+      const data = await navigator.userAgentData.getHighEntropyValues(['model', 'platform']);
+      const model = typeof data?.model === 'string' ? data.model.trim() : '';
+      if (model && typeof localStorage !== 'undefined') {
+        if (localStorage.getItem(DEVICE_MODEL_KEY) !== model) {
+          localStorage.setItem(DEVICE_MODEL_KEY, model);
+          changed = true;
+        }
+      }
+    } catch {
+      // Ignore unsupported high-entropy hints
+    }
+  }
+  return changed;
+}
+
+export async function resolveAndSaveDeviceLocationLabel(latitude, longitude) {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return false;
+  try {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}&localityLanguage=en`;
+    const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
+    if (timer) clearTimeout(timer);
+    if (!res.ok) return false;
+    const data = await res.json();
+    const city = (data?.city || data?.locality || '').trim();
+    const region = (data?.principalSubdivision || '').trim();
+    const formatted = [city, region].filter(Boolean).join(', ');
+    if (formatted && typeof localStorage !== 'undefined') {
+      const prev = localStorage.getItem(DEVICE_LOCATION_KEY) || '';
+      if (prev !== formatted) {
+        localStorage.setItem(DEVICE_LOCATION_KEY, formatted);
+        return true;
+      }
+    }
+  } catch {
+    // Keep existing label if reverse-geocoding is unavailable
+  }
+  return false;
+}
+
 export function getOrCreateInternalIdentity() {
   let uid = localStorage.getItem(DEVICE_UID_KEY);
   if (!uid) {
@@ -65,13 +144,15 @@ export function getOrCreateInternalIdentity() {
   }
 
   const deviceType = detectDeviceCategory();
+  const isCustom = localStorage.getItem(DEVICE_CUSTOM_NAME_KEY) === 'true';
   const savedLabel = localStorage.getItem(DEVICE_NAME_KEY);
-  const defaultAlias = toPrivacyAlias(uid);
+  const useCustom = isCustom && savedLabel && savedLabel.trim() && !LEGACY_CALLSIGN_REGEX.test(savedLabel.trim());
+  const defaultAlias = buildDefaultDeviceLabel();
 
   return {
     internalUid: uid,
     deviceType,
-    displayAlias: savedLabel && savedLabel.trim() ? savedLabel.trim() : defaultAlias,
+    displayAlias: useCustom ? savedLabel.trim() : defaultAlias,
   };
 }
 
@@ -79,6 +160,7 @@ setDeviceUidProvider(() => getOrCreateInternalIdentity().internalUid);
 
 export function savePreferredAlias(alias) {
   localStorage.setItem(DEVICE_NAME_KEY, alias.trim());
+  localStorage.setItem(DEVICE_CUSTOM_NAME_KEY, 'true');
 }
 
 let inFlightSync = null;

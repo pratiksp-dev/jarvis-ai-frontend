@@ -208,9 +208,11 @@ export function DesktopCompanionPanel({
             <div className="state-box error" style={{ marginTop: '8px' }}>{pairingError}</div>
           )}
 
-          {pairings.length > 0 && (
+          {pairings.filter((item) => item.status !== 'REVOKED').length > 0 && (
             <ul className="nodes-list" style={{ marginTop: '8px' }}>
-              {pairings.map((item) => (
+              {pairings
+                .filter((item) => item.status !== 'REVOKED')
+                .map((item) => (
                 <li key={item.pairingId} className="node-card">
                   <div className="node-card-top">
                     <span className="node-alias">{item.deviceLabel || item.deviceUid}</span>

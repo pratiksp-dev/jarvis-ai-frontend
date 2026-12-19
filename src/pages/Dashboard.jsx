@@ -10,6 +10,10 @@ import { useAuthSession } from '../hooks/useAuthSession.js';
 import { useDeviceLocation } from '../hooks/useDeviceLocation.js';
 import { useDeviceStatus } from '../hooks/useDeviceStatus.js';
 import { useVoiceAssistant } from '../hooks/useVoiceAssistant.js';
+import {
+  refreshDeviceContextMetadata,
+  resolveAndSaveDeviceLocationLabel,
+} from '../services/deviceService.js';
 import { fetchBackendHealth } from '../services/systemService.js';
 import { Settings } from './Settings.jsx';
 
@@ -58,6 +62,27 @@ export function Dashboard() {
     refreshHealthAndSync();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auth.ready, auth.canAccessProtected]);
+
+  useEffect(() => {
+    if (!health.online || !auth.canAccessProtected) return undefined;
+    let cancelled = false;
+    (async () => {
+      const modelChanged = await refreshDeviceContextMetadata();
+      const locChanged = deviceLocation.coords
+        ? await resolveAndSaveDeviceLocationLabel(
+          deviceLocation.coords.latitude,
+          deviceLocation.coords.longitude,
+        )
+        : false;
+      if (!cancelled && (modelChanged || locChanged)) {
+        await deviceStatus.syncNode();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [health.online, auth.canAccessProtected, deviceLocation.coords?.latitude, deviceLocation.coords?.longitude]);
 
   useEffect(() => {
     if (auth.requiresUnlock) {

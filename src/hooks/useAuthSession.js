@@ -6,6 +6,7 @@ import {
   loginWithPasscode,
   logoutOperator,
   revokeOperatorSession,
+  revokeOtherOperatorSessions,
   setupOperatorPasscode,
 } from '../services/authService.js';
 
@@ -173,6 +174,19 @@ export function useAuthSession() {
     }
   }, [authStatus.sessionId, loadSessions]);
 
+  const revokeOtherSessions = useCallback(async () => {
+    setSessionsError('');
+    try {
+      const res = await revokeOtherOperatorSessions();
+      await loadSessions();
+      return { ok: true, revokedCount: res?.revokedCount || 0 };
+    } catch (err) {
+      const message = err?.message || 'Unable to revoke past sessions.';
+      setSessionsError(message);
+      return { ok: false, message };
+    }
+  }, [loadSessions]);
+
   const requiresUnlock = Boolean(ready && authStatus.securityEnabled && !authStatus.authenticated);
   const canAccessProtected = Boolean(ready && (!authStatus.securityEnabled || authStatus.authenticated));
 
@@ -192,5 +206,6 @@ export function useAuthSession() {
     logout,
     loadSessions,
     revokeSession,
+    revokeOtherSessions,
   };
 }
