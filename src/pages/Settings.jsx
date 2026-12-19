@@ -135,6 +135,8 @@ export function Settings({
           onSync={deviceStatus.syncNode}
           onRefresh={deviceStatus.refreshNodes}
           onRevokeSession={auth?.revokeSession || deviceStatus.revokeSession}
+          onRemoveNode={deviceStatus.removeNode}
+          onClearStaleNodes={deviceStatus.clearStaleNodes}
         />
       </div>
     </div>

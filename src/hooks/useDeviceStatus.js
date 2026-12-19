@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react';
 import {
+  cleanupStaleNodes,
+  deleteConnectedNode,
   fetchConnectedNodes,
   getOrCreateInternalIdentity,
   revokeNodeSession,
@@ -47,6 +49,29 @@ export function useDeviceStatus() {
     }
   }, [refreshNodes]);
 
+  const removeNode = useCallback(async (deviceUid) => {
+    if (!deviceUid) return { ok: false, message: 'Device identifier unavailable.' };
+    try {
+      await deleteConnectedNode(deviceUid);
+      await refreshNodes();
+      return { ok: true };
+    } catch (err) {
+      setError(err.message || 'Unable to remove device node.');
+      return { ok: false, message: err.message || 'Unable to remove device node.' };
+    }
+  }, [refreshNodes]);
+
+  const clearStaleNodes = useCallback(async () => {
+    try {
+      const res = await cleanupStaleNodes();
+      await refreshNodes();
+      return { ok: true, deletedCount: res?.deletedCount || 0 };
+    } catch (err) {
+      setError(err.message || 'Unable to clear stale device nodes.');
+      return { ok: false, message: err.message || 'Unable to clear stale device nodes.' };
+    }
+  }, [refreshNodes]);
+
   return {
     nodes,
     currentAlias,
@@ -55,5 +80,7 @@ export function useDeviceStatus() {
     syncNode,
     refreshNodes,
     revokeSession,
+    removeNode,
+    clearStaleNodes,
   };
 }

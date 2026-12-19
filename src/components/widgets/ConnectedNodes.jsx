@@ -38,6 +38,8 @@ export function ConnectedNodes({
   onSync,
   onRefresh,
   onRevokeSession,
+  onRemoveNode,
+  onClearStaleNodes,
 }) {
   const [aliasInput, setAliasInput] = useState(currentAlias);
   const [revokeNote, setRevokeNote] = useState('');
@@ -78,6 +80,11 @@ export function ConnectedNodes({
           <span className={`panel-sub-pill ${syncState === 'SYNCED' ? 'ok' : 'warn'}`}>
             {syncState}
           </span>
+          {nodes.some((n) => !n.isCurrent) && typeof onClearStaleNodes === 'function' && (
+            <button type="button" className="hud-link-btn" onClick={onClearStaleNodes}>
+              Clear Old
+            </button>
+          )}
           <button type="button" className="hud-link-btn" onClick={onRefresh}>
             Refresh
           </button>
@@ -118,10 +125,21 @@ export function ConnectedNodes({
                   <span className="node-alias">{node.alias}</span>
                   {node.isCurrent && <span className="panel-sub-pill ok">Current</span>}
                 </div>
-                <StatusIndicator
-                  tone={node.connectionStatus === 'ONLINE' ? 'online' : node.connectionStatus === 'IDLE' ? 'warning' : 'offline'}
-                  label={node.connectionStatus}
-                />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <StatusIndicator
+                    tone={node.connectionStatus === 'ONLINE' ? 'online' : node.connectionStatus === 'IDLE' ? 'warning' : 'offline'}
+                    label={node.connectionStatus}
+                  />
+                  {!node.isCurrent && node.uid && typeof onRemoveNode === 'function' && (
+                    <button
+                      type="button"
+                      className="hud-link-btn"
+                      onClick={() => onRemoveNode(node.uid)}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="node-meta-row">

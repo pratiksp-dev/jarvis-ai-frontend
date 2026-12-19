@@ -212,6 +212,18 @@ export async function revokeNodeSession(tokenId) {
   });
 }
 
+export async function deleteConnectedNode(deviceUid) {
+  return apiRequest(`/devices/${encodeURIComponent(deviceUid)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function cleanupStaleNodes() {
+  return apiRequest('/devices/cleanup', {
+    method: 'POST',
+  });
+}
+
 function sanitizeDeviceRecord(record, currentInternalUid) {
   const lastSeenMs = record?.lastSeenAt ? new Date(record.lastSeenAt).getTime() : 0;
   const ageMinutes = lastSeenMs ? (Date.now() - lastSeenMs) / 60000 : Infinity;
@@ -220,6 +232,7 @@ function sanitizeDeviceRecord(record, currentInternalUid) {
   const safeAlias = record?.deviceName?.trim() || toPrivacyAlias(record?.deviceUid);
 
   return {
+    uid: record?.deviceUid || null,
     nodeKey: toPrivacyAlias(record?.deviceUid),
     alias: safeAlias,
     category: formatCategoryLabel(record?.deviceType),
